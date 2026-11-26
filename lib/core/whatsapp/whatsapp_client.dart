@@ -516,7 +516,7 @@ class WhatsAppAccountInfo {
 }
 
 class WhatsAppClient {
-  static const String defaultCloudGatewayUrl = 'https://cvisual-whatsapp-gateway.onrender.com';
+  static const String defaultCloudGatewayUrl = 'https://cvisual-whatsapp-gateway-e79p.onrender.com';
 
   WhatsAppClient({this.baseUrl = defaultCloudGatewayUrl});
 
@@ -529,6 +529,7 @@ class WhatsAppClient {
     final lower = cleaned.toLowerCase();
     if (lower == 'http://127.0.0.1:47812' ||
         lower == 'http://localhost:47812' ||
+        lower.contains('cvisual-whatsapp-gateway.onrender.com') ||
         (kIsWeb && (lower.contains('127.0.0.1') || lower.contains('localhost')))) {
       return defaultCloudGatewayUrl;
     }
