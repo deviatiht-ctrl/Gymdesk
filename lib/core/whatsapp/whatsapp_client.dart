@@ -546,9 +546,6 @@ class WhatsAppClient {
       'otp',
       'test',
       'manual_direct',
-      'campaign',
-      'marketing',
-      'announcement',
     }.contains(k);
   }
 

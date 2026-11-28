@@ -632,6 +632,187 @@ class _CampaignsPageState extends ConsumerState<CampaignsPage> with SingleTicker
       lang: s.locale.languageCode,
     );
 
+    // Pou kanpay masif (> 20 manm, tankou 400 manm JL Fitness):
+    // Nou itilize Fil Cloud Anti-Ban (45/jou, 10-16 minit espas, pòz lannwit) pou evite WhatsApp bloke nimewo a.
+    if (recipients.length > 20) {
+      final daysNeeded = (recipients.length / 40).ceil();
+      final confirmCloud = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(LucideIcons.shieldCheck, color: Color(0xFF0D9488), size: 28),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Fil Pwoteksyon Cloud Anti-Ban (24/24)',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(LucideIcons.checkCircle, color: Color(0xFF16A34A), size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${recipients.length} manm chwazi pou kanpay sa a.',
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                '🛡️ Pou anpeche Meta bloke sèl nimewo WhatsApp ou genyen an :',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text('• Mesaj yo ap anrejistre nan Fil Cloud SecurGYM la.'),
+              const Text('• Pacing Anti-Ban : 10 a 16 minit ant chak mesaj.'),
+              Text('• Maksimòm : jiska 45 mesaj pa jou (fini anviwon $daysNeeded jou, anvan 10 Desanm).'),
+              const Text('• Pòz Lannwit : poz otomatik ant 8:30 PM ak 8:00 AM lè Ayiti.'),
+              const Text('• 5 Angl Semantik + Spintax + Hash Envizib inik pou chak manm.'),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(LucideIcons.power, color: Color(0xFF2563EB), size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Ou ka etenn laptop ou nenpòt lè ! Sèvè Cloud la ap kontinye voye yo 24/24 poukont li.',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF1E40AF), fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Anile'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0F766E),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              icon: const Icon(LucideIcons.cloudUpload, size: 18),
+              label: const Text('Lanse Kanpay nan Cloud la'),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmCloud != true) {
+        setState(() => _isSending = false);
+        return;
+      }
+
+      int enqueuedCount = 0;
+      final isJlFitness = gymName.toLowerCase().contains('jl fitness') ||
+          gymName.toLowerCase().contains('jl_fitness') ||
+          gymId == '6ed6093d-557d-4bb9-b3ba-f55fedcf65b3';
+
+      for (int i = 0; i < recipients.length; i++) {
+        final m = recipients[i];
+        final rawPhone = (m['whatsapp']?.toString().isNotEmpty ?? false)
+            ? m['whatsapp'].toString()
+            : m['phone']?.toString() ?? '';
+        final phone = WhatsAppClient.normalizePhone(rawPhone);
+        if (phone.length < 8) continue;
+
+        final memberName = m['name']?.toString() ?? '';
+        var fullMsg = WhatsAppAntiBanHelper.humanizeMessage(
+          body: body,
+          memberName: memberName,
+          gymName: gymName,
+          title: title.isNotEmpty ? title : null,
+          footer: footer,
+          lang: s.locale.languageCode,
+          recipientIndex: i,
+          addZeroWidthFingerprint: true,
+          useSemanticArchetypes: true,
+        );
+
+        if (isJlFitness) {
+          fullMsg = fullMsg.replaceAll(
+            RegExp(r'https?:\/\/\S*securgym\.com\S*', caseSensitive: false),
+            '',
+          );
+        }
+
+        try {
+          await Supabase.instance.client.rpc(
+            'whatsapp_enqueue_message',
+            params: {
+              'p_to_phone': phone,
+              'p_message': fullMsg.trim(),
+              'p_gym_id': gymId,
+              'p_kind': 'campaign',
+            },
+          );
+          enqueuedCount++;
+        } catch (e) {
+          debugPrint('Error enqueuing message $i: $e');
+        }
+      }
+
+      try {
+        if (gymId != null && enqueuedCount > 0) {
+          await Supabase.instance.client.from('campaigns').insert({
+            'gym_id': gymId,
+            'title': title,
+            'subject': title,
+            'body_text': body,
+            'template_key': _templateKey,
+            'channels': ['whatsapp'],
+            'recipient_count': enqueuedCount,
+            'status': 'queued',
+          });
+        }
+      } catch (_) {}
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ $enqueuedCount / ${recipients.length} mesaj mete nan Fil Cloud Anti-Ban avèk siksè ! Sèvè a ap voye yo san danje anvan 10 Desanm.'),
+            backgroundColor: const Color(0xFF0F766E),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+        setState(() => _isSending = false);
+        _loadHistory();
+      }
+      return;
+    }
+
     // Bwat dyalòg pwogresyon an dirèk ak Pwoteksyon Anti-Ban (StatefulWidget pou evite paralèl loop)
     if (!mounted) return;
     final sentCount = await showDialog<int>(
@@ -1672,7 +1853,7 @@ class _WhatsAppCampaignProgressDialogState extends State<_WhatsAppCampaignProgre
       final res = await widget.waClient.sendMessage(
         to: phone,
         message: fullMsg,
-        kind: 'manual_direct',
+        kind: 'campaign',
         gymId: widget.gymId,
       );
 

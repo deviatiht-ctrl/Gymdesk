@@ -647,23 +647,27 @@ class WhatsAppNotificationService {
   }) {
     final effectiveGym = gymName.trim().isNotEmpty ? gymName.trim() : 'Gym';
     final effectivePhone = gymPhone.trim().isNotEmpty ? gymPhone.trim() : 'gym';
+    final isJlFitness = effectiveGym.toLowerCase().contains('jl fitness') ||
+        effectiveGym.toLowerCase().contains('jl_fitness');
+    final securgymRef = isJlFitness ? '*SecurGYM*' : '*SecurGYM* ($securgymUrl)';
+
     if (lang == 'fr') {
       return '\n\n────────────────────────\n'
           '🏢 *$effectiveGym*\n'
-          'ℹ️ Message envoyé via le système *SecurGYM* ($securgymUrl).\n'
-          '📌 Veuillez *enregistrer ce numéro* sous le nom *SecurGYM* dans vos contacts pour activer les liens.\n'
+          'ℹ️ Message envoyé via le système $securgymRef.\n'
+          '📌 Veuillez *enregistrer ce numéro* sous le nom *SecurGYM* dans vos contacts pour recevoir vos notifications.\n'
           '📞 *Ne répondez pas à ce message*. Pour toute question, contactez directement *$effectiveGym* au : *$effectivePhone*.';
     } else if (lang == 'en') {
       return '\n\n────────────────────────\n'
           '🏢 *$effectiveGym*\n'
-          'ℹ️ Message sent via *SecurGYM* system ($securgymUrl).\n'
-          '📌 Please *save this number* as *SecurGYM* in your contacts to enable clickable links.\n'
+          'ℹ️ Message sent via $securgymRef system.\n'
+          '📌 Please *save this number* as *SecurGYM* in your contacts to receive notifications.\n'
           '📞 *Do not reply to this message*. For any questions, contact *$effectiveGym* directly at: *$effectivePhone*.';
     }
     return '\n\n────────────────────────\n'
         '🏢 *$effectiveGym*\n'
-        'ℹ️ Mesaj voye depi sistèm *SecurGYM* ($securgymUrl).\n'
-        '📌 Tanpri *anrejistre nimewo sa a* nan kontak ou sou non *SecurGYM* pou w ka klike sou lyen yo.\n'
+        'ℹ️ Mesaj voye depi sistèm $securgymRef.\n'
+        '📌 Tanpri *anrejistre nimewo sa a* nan kontak ou sou non *SecurGYM* pou w ka resevwa notifikasyon w yo.\n'
         '📞 *Pa reponn sou nimewo sa a*. Pou nenpòt kesyon, kontakte *$effectiveGym* dirèkteman nan: *$effectivePhone*.';
   }
 
@@ -678,7 +682,20 @@ class WhatsAppNotificationService {
     required String phone,
     required String lang,
   }) {
+    final isJlFitness = gymName.toLowerCase().contains('jl fitness') ||
+        gymName.toLowerCase().contains('jl_fitness');
+
     if (lang == 'fr') {
+      if (isJlFitness) {
+        return '🏋️ *Bienvenue chez $gymName !*\n'
+            '_Système SecurGYM • https://securgym.com_\n\n'
+            'Bonjour *$memberName*,\n'
+            'Votre inscription a été validée avec succès (N° Membre : *$memberNumber*).\n\n'
+            '────────────────────────\n'
+            '⚠️ *IMPORTANT :*\n'
+            '1. Veuillez *enregistrer ce numéro* sous le nom *SecurGYM* dans vos contacts pour recevoir vos notifications et alertes.\n'
+            '2. *Ne répondez pas à ce numéro*. Pour toute question ou assistance, contactez directement l\'accueil de *$gymName* au : *$gymPhone*.';
+      }
       return '🏋️ *Bienvenue chez $gymName !*\n'
           '_Système SecurGYM • https://securgym.com_\n\n'
           'Bonjour *$memberName*,\n'
@@ -692,6 +709,16 @@ class WhatsAppNotificationService {
           '1. Veuillez *enregistrer ce numéro* sous le nom *SecurGYM* dans vos contacts pour activer les liens et recevoir vos rappels.\n'
           '2. *Ne répondez pas à ce numéro*. Pour toute question ou assistance, contactez directement l\'accueil de *$gymName* au : *$gymPhone*.';
     } else if (lang == 'en') {
+      if (isJlFitness) {
+        return '🏋️ *Welcome to $gymName!*\n'
+            '_SecurGYM System • https://securgym.com_\n\n'
+            'Hello *$memberName*,\n'
+            'Your membership registration has been approved (Member ID: *$memberNumber*).\n\n'
+            '────────────────────────\n'
+            '⚠️ *IMPORTANT:*\n'
+            '1. Please *save this number* as *SecurGYM* in your contacts to receive your updates.\n'
+            '2. *Do not reply to this number*. For any questions or support, contact *$gymName* directly at: *$gymPhone*.';
+      }
       return '🏋️ *Welcome to $gymName!*\n'
           '_SecurGYM System • https://securgym.com_\n\n'
           'Hello *$memberName*,\n'
@@ -707,6 +734,16 @@ class WhatsAppNotificationService {
     }
 
     // Haitian Creole
+    if (isJlFitness) {
+      return '🏋️ *Byenvini nan $gymName !*\n'
+          '_Sistèm SecurGYM • https://securgym.com_\n\n'
+          'Bonjou *$memberName*,\n'
+          'Enskripsyon w lan valide avèk siksè (N° Manm : *$memberNumber*).\n\n'
+          '────────────────────────\n'
+          '⚠️ *ENPÒTAN :*\n'
+          '1. Li *obligatwa pou w anrejistre nimewo sa a* nan kontak ou sou non *SecurGYM* pou w ka resevwa notifikasyon w yo.\n'
+          '2. *Pa reponn sou nimewo sa a*. Pou nenpòt kesyon oswa asistans, kontakte resepsyon *$gymName* nan: *$gymPhone*.';
+    }
     return '🏋️ *Byenvini nan $gymName !*\n'
         '_Sistèm SecurGYM • https://securgym.com_\n\n'
         'Bonjou *$memberName*,\n'
