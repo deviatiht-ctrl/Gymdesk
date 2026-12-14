@@ -1,13 +1,11 @@
 @echo off
-title SecurGYM - Demarrage Ultra-Rapid (Web + USB + Terminal IP + WhatsApp)
+title SecurGYM - Demarrage Ultra-Rapid (Web + USB + Terminal IP)
 
 cd /d "%~dp0"
 
-rem --- 1. Enregistrement automatique au demarrage de Windows (Ajan + WhatsApp) ---
+rem --- 1. Enregistrement automatique au demarrage de Windows (Ajan selman; WhatsApp lokal pran retret) ---
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "SecurGYM_AccessAgent" /t REG_SZ /d "wscript.exe \"%~dp0Demarrer_Agent_Silencieux.vbs\"" /f >nul 2>&1
-if exist "%~dp0Demarrer_WhatsApp_Silencieux.vbs" (
-    reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "SecurGYM_WhatsApp" /t REG_SZ /d "wscript.exe \"%~dp0Demarrer_WhatsApp_Silencieux.vbs\"" /f >nul 2>&1
-)
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "SecurGYM_WhatsApp" /f >nul 2>&1
 
 rem --- 2. Verifier si l'agent v3.6.3 tourne deja en arriere-plan ---
 curl -s -m 1 http://127.0.0.1:47811/health | findstr /i "3.6.3" >nul 2>&1 && goto :agent_ready
@@ -37,15 +35,6 @@ if exist "%DATA_DIR%\Default\Cache" rmdir /s /q "%DATA_DIR%\Default\Cache" >nul 
 if exist "%DATA_DIR%\Default\Code Cache" rmdir /s /q "%DATA_DIR%\Default\Code Cache" >nul 2>&1
 if exist "%DATA_DIR%\Default\GPUCache" rmdir /s /q "%DATA_DIR%\Default\GPUCache" >nul 2>&1
 if exist "%DATA_DIR%\Default\Service Worker\CacheStorage" rmdir /s /q "%DATA_DIR%\Default\Service Worker\CacheStorage" >nul 2>&1
-
-rem --- 2b. Demarrage automatique du service WhatsApp en arriere-plan permanent (port 47812) ---
-curl -s -m 1 http://127.0.0.1:47812/health >nul 2>&1 || (
-    if exist "%~dp0Demarrer_WhatsApp_Silencieux.vbs" (
-        wscript.exe "%~dp0Demarrer_WhatsApp_Silencieux.vbs"
-    ) else if exist "%~dp0Lancer_WhatsApp.bat" (
-        start /min "" cmd /c "%~dp0Lancer_WhatsApp.bat" --bg
-    )
-)
 
 rem --- 3. Ouverture instantanee de SecurGYM ---
 if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
