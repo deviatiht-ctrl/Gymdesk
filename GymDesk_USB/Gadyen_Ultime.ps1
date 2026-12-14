@@ -170,11 +170,12 @@ function Get-W2Adapters([switch]$IncludeDisabled) {
 
 function Set-W2Network([string]$w2, [switch]$Force) {
   $sel = @(Get-W2Adapters)
-  if ($sel.Count -eq 0) {
+  $hasUpWired = @($sel | Where-Object Status -eq 'Up').Count -gt 0
+  if (-not $hasUpWired) {
     $disabledWired = @(Get-W2Adapters -IncludeDisabled | Where-Object Status -eq 'Disabled')
     foreach ($da in $disabledWired) {
       Enable-NetAdapter -Name $da.Name -Confirm:$false -ErrorAction SilentlyContinue
-      Log "Kat '$($da.Name)' te Disabled -- reaktive otomatikman."
+      Log "Kat '$($da.Name)' te Disabled -- reaktive otomatikman (okenn kat kab pa te Up)."
     }
     if ($disabledWired.Count -gt 0) {
       Start-Sleep -Seconds 2

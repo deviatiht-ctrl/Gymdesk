@@ -227,15 +227,20 @@ Write-Host "      -> Kach Chrome/Edge netwaye pwop ($cleanedProfiles pwofil). Co
 Write-Host "[5/7] Fose rezo Ethernet/Dock (192.168.1.50) + koupe domi USB/PCIe + Gadyen SYSTEM..." -ForegroundColor Yellow
 $skipNicRegex = 'Wi-?Fi|Wireless|WLAN|802\.11|Bluetooth|Virtual|VPN|Loopback|Hyper-V|VMware|TAP|WSL|vEthernet|Docker|WAN Miniport|Npcap|Tailscale|ZeroTier|WireGuard|OpenVPN|Radmin|Hamachi|Remote NDIS|iPhone|Android|Cellular|WWAN|Mobile|Teredo|ISATAP|6to4|Fortinet|Cisco|AnyConnect|NordLynx|Proton|Cloudflare|WARP'
 
-# Reaktive nenpot kat Ethernet/Dock fizik ki te Disabled
-$disabledWired = @(Get-NetAdapter | Where-Object {
-    $_.Status -eq 'Disabled' -and $_.Virtual -ne $true -and $_.InterfaceDescription -notmatch $skipNicRegex
+# Reaktive kat Ethernet/Dock fizik ki Disabled SELMAN si okenn kat kab pa deja Up
+$upWiredNow = @(Get-NetAdapter | Where-Object {
+    $_.Status -eq 'Up' -and $_.Virtual -ne $true -and $_.InterfaceDescription -notmatch $skipNicRegex
 })
-foreach ($da in $disabledWired) {
-    Write-Host "      -> Kat '$($da.Name)' te Disabled, ap reaktive l..." -ForegroundColor Cyan
-    Enable-NetAdapter -Name $da.Name -Confirm:$false -ErrorAction SilentlyContinue
+if ($upWiredNow.Count -eq 0) {
+    $disabledWired = @(Get-NetAdapter | Where-Object {
+        $_.Status -eq 'Disabled' -and $_.Virtual -ne $true -and $_.InterfaceDescription -notmatch $skipNicRegex
+    })
+    foreach ($da in $disabledWired) {
+        Write-Host "      -> Kat '$($da.Name)' te Disabled, ap reaktive l..." -ForegroundColor Cyan
+        Enable-NetAdapter -Name $da.Name -Confirm:$false -ErrorAction SilentlyContinue
+    }
+    if ($disabledWired.Count -gt 0) { Start-Sleep -Seconds 2 }
 }
-if ($disabledWired.Count -gt 0) { Start-Sleep -Seconds 2 }
 
 $gadyenPath = "$gymDir\Gadyen_Ultime.ps1"
 if (Test-Path $gadyenPath) {
