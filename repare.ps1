@@ -160,19 +160,40 @@ if (Test-Path "$gymDir\app") {
     if (Test-Path "$gymDir\biostar_tool.exe") { Copy-Item "$gymDir\biostar_tool.exe" "$gymDir\app\biostar_tool.exe" -Force -ErrorAction SilentlyContinue }
 }
 
-# 4b. Verifye epi repare terminal.json ak gadyen.json (pou anpeche yon move IP ki soti sou web la bloke W2 a)
+# 4b. Verifye epi repare terminal.json ak gadyen.json (konseve yon IP pesonalize si l reponn :51211, sinon remete 192.168.1.41)
 $w2Ip = '192.168.1.41'
+$w2Port = 51211
 $oldTermIp = $null
+$oldTermPort = 51211
 if (Test-Path "$gymDir\terminal.json") {
     try {
         $tjOld = Get-Content "$gymDir\terminal.json" -Raw | ConvertFrom-Json
-        if ($tjOld.ip) { $oldTermIp = [string]$tjOld.ip }
+        if ($tjOld.ip) { $oldTermIp = ([string]$tjOld.ip).Trim() }
+        if ($tjOld.port) { $oldTermPort = [int]$tjOld.port }
     } catch {}
 }
-if ($oldTermIp -and $oldTermIp -ne $w2Ip) {
-    Write-Host "      -> [ATANSYON] terminal.json te gen move IP ($oldTermIp) -- remete l fiks sou $w2Ip!" -ForegroundColor Yellow
+if ($oldTermIp -and $oldTermIp -ne $w2Ip -and $oldTermIp -match '^\d{1,3}(\.\d{1,3}){3}$' -and $oldTermIp -ne '192.168.1.50' -and $oldTermIp -ne '192.168.1.16') {
+    $customOk = $false
+    $tcpCheck = $null
+    try {
+        $tcpCheck = New-Object System.Net.Sockets.TcpClient
+        $arCheck = $tcpCheck.BeginConnect($oldTermIp, $oldTermPort, $null, $null)
+        if ($arCheck.AsyncWaitHandle.WaitOne(700, $false) -and $tcpCheck.Connected) {
+            $tcpCheck.EndConnect($arCheck)
+            $customOk = $true
+        }
+    } catch {}
+    finally { if ($tcpCheck) { try { $tcpCheck.Close() } catch {} } }
+
+    if ($customOk) {
+        $w2Ip = $oldTermIp
+        $w2Port = $oldTermPort
+        Write-Host "      -> IP teminal aktif detekte nan terminal.json ($w2Ip:$w2Port) -- konseve!" -ForegroundColor Green
+    } else {
+        Write-Host "      -> [ATANSYON] terminal.json te gen move IP ki pa reponn ($oldTermIp) -- remete l fiks sou $w2Ip!" -ForegroundColor Yellow
+    }
 }
-$termJson = '{"ip":"192.168.1.41","port":51211}'
+$termJson = "{`"ip`":`"$w2Ip`",`"port`":$w2Port}"
 $termJson | Set-Content -Path "$gymDir\terminal.json" -Encoding ASCII
 if (Test-Path "$gymDir\app") {
     $termJson | Set-Content -Path "$gymDir\app\terminal.json" -Encoding ASCII
