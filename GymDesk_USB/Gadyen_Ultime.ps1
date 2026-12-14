@@ -6,7 +6,7 @@
 #                nenpot po USB an mwens ke 0.2 segonn, san l pa janm kase yon koneksyon ki deja aktif.
 #  -Repare     : jwenn W2 a sou kab la, remete IP li fiks, fose l verifye anprent yo li menm.
 #  -Dezenstale : retire tach la (IP yo rete).
-param([switch]$Enstale, [switch]$Siveye, [switch]$Dezenstale, [switch]$Repare, [string]$ToolDir = $PSScriptRoot, [int]$IntervalMs = 150)
+param([switch]$Enstale, [switch]$Siveye, [switch]$Dezenstale, [switch]$Repare, [switch]$ForceReset, [string]$ToolDir = $PSScriptRoot, [int]$IntervalMs = 150)
 
 $ErrorActionPreference = 'SilentlyContinue'
 $Home2     = 'C:\ProgramData\SecurGYM'
@@ -17,8 +17,8 @@ $TaskName  = 'SecurGYM_Gadyen'
 $PcIp      = '192.168.1.50'
 $BioStarIp = '192.168.1.16'
 $Prefix    = 24
-$DockRegex = 'USB|Dock|ASIX|AX88|RTL815|LAN|Dongle|Type-C|Realtek USB|DisplayLink|SMSC|Gigabit USB'
-$SkipNicRegex = 'Wi-?Fi|Wireless|WLAN|802\.11|Bluetooth|Virtual|VPN|Loopback|Hyper-V|VMware|TAP|WSL|vEthernet|Docker|WAN Miniport'
+$DockRegex = 'USB|Dock|ASIX|AX88|RTL815|Dongle|Type-C|Realtek USB|DisplayLink|SMSC|Gigabit USB'
+$SkipNicRegex = 'Wi-?Fi|Wireless|WLAN|802\.11|Bluetooth|Virtual|VPN|Loopback|Hyper-V|VMware|TAP|WSL|vEthernet|Docker|WAN Miniport|Npcap|Tailscale|ZeroTier|WireGuard|OpenVPN|Radmin|Hamachi|Remote NDIS|iPhone|Android|Cellular|WWAN|Mobile|Teredo|ISATAP|6to4|Fortinet|Cisco|AnyConnect|NordLynx|Proton|Cloudflare|WARP'
 
 New-Item -ItemType Directory -Force -Path $Home2 | Out-Null
 
@@ -144,9 +144,9 @@ function Disable-PowerSaving([object]$adapter) {
 }
 
 # Kat kab (802.3) fizik: USB (Dock/ASIX/Realtek...) oswa PCIe. Pa JANM touche Wi-Fi.
-function Get-W2Adapters {
+function Get-W2Adapters([switch]$IncludeDisabled) {
   $candidates = @(Get-NetAdapter | Where-Object {
-    $_.Status -ne 'Disabled' -and
+    ($IncludeDisabled -or $_.Status -ne 'Disabled') -and
     $_.Virtual -ne $true -and
     $_.InterfaceDescription -notmatch $SkipNicRegex
   })
@@ -168,28 +168,43 @@ function Get-W2Adapters {
   return @()
 }
 
-function Set-W2Network([string]$w2) {
+function Set-W2Network([string]$w2, [switch]$Force) {
   $sel = @(Get-W2Adapters)
+  if ($sel.Count -eq 0) {
+    $disabledWired = @(Get-W2Adapters -IncludeDisabled | Where-Object Status -eq 'Disabled')
+    foreach ($da in $disabledWired) {
+      Enable-NetAdapter -Name $da.Name -Confirm:$false -ErrorAction SilentlyContinue
+      Log "Kat '$($da.Name)' te Disabled -- reaktive otomatikman."
+    }
+    if ($disabledWired.Count -gt 0) {
+      Start-Sleep -Seconds 2
+      $sel = @(Get-W2Adapters)
+    }
+  }
   if ($sel.Count -eq 0) {
     return $false
   }
   $target = $sel[0]
   $i = $target.ifIndex
 
-  # Si kat la genyen 192.168.1.50 deja, PA KASE KONEKSYON AN! Verifye wout ak DadTransmits selman.
-  $targetHasIp = (Get-NetIPAddress -InterfaceIndex $i -IPAddress $PcIp -ErrorAction SilentlyContinue)
-  if ($targetHasIp) {
+  # Si kat la deja gen 192.168.1.50/24 Preferred, DHCP Disabled, san APIPA ni gateway, PA KASE KONEKSYON AN!
+  if (-not $Force) {
+    $targetIpObj = Get-NetIPAddress -InterfaceIndex $i -IPAddress $PcIp -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1
     $ipif = Get-NetIPInterface -InterfaceIndex $i -AddressFamily IPv4 -ErrorAction SilentlyContinue
-    if ($ipif -and $ipif.DadTransmits -ne 0) {
-      Set-NetIPInterface -InterfaceIndex $i -AddressFamily IPv4 -DadTransmits 0 -RouterDiscovery Disabled -ErrorAction SilentlyContinue
-      netsh interface ipv4 set interface $i dadtransmits=0 | Out-Null
+    $hasApipa = $null -ne (Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '169.254.*' } | Select-Object -First 1)
+    $hasGw = $null -ne (Get-NetRoute -InterfaceIndex $i -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($targetIpObj -and $targetIpObj.PrefixLength -eq $Prefix -and $targetIpObj.AddressState -eq 'Preferred' -and $ipif -and $ipif.Dhcp -eq 'Disabled' -and (-not $hasApipa) -and (-not $hasGw)) {
+      if ($ipif.DadTransmits -ne 0) {
+        Set-NetIPInterface -InterfaceIndex $i -AddressFamily IPv4 -DadTransmits 0 -RouterDiscovery Disabled -ErrorAction SilentlyContinue
+        netsh interface ipv4 set interface $i dadtransmits=0 | Out-Null
+      }
+      if (-not (Get-NetRoute -InterfaceIndex $i -DestinationPrefix "$w2/32" -ErrorAction SilentlyContinue)) {
+        New-NetRoute -InterfaceIndex $i -DestinationPrefix "$w2/32" -NextHop '0.0.0.0' -RouteMetric 1 -ErrorAction SilentlyContinue | Out-Null
+      }
+      $p0 = Get-NetConnectionProfile -InterfaceIndex $i -ErrorAction SilentlyContinue
+      if ($p0 -and $p0.NetworkCategory -ne 'Private') { Set-NetConnectionProfile -InterfaceIndex $i -NetworkCategory Private -ErrorAction SilentlyContinue }
+      return $false
     }
-    if (-not (Get-NetRoute -InterfaceIndex $i -DestinationPrefix "$w2/32" -ErrorAction SilentlyContinue)) {
-      New-NetRoute -InterfaceIndex $i -DestinationPrefix "$w2/32" -NextHop '0.0.0.0' -RouteMetric 1 -ErrorAction SilentlyContinue | Out-Null
-    }
-    $p0 = Get-NetConnectionProfile -InterfaceIndex $i -ErrorAction SilentlyContinue
-    if ($p0 -and $p0.NetworkCategory -ne 'Private') { Set-NetConnectionProfile -InterfaceIndex $i -NetworkCategory Private -ErrorAction SilentlyContinue }
-    return $false
   }
 
   # Yon IP pa ka sou 2 kat: retire 192.168.1.50/.16 sou TOUT lot kat yo.
@@ -202,21 +217,21 @@ function Set-W2Network([string]$w2) {
     Where-Object { $_.InterfaceIndex -ne $i } |
     ForEach-Object { Remove-NetRoute -InterfaceIndex $_.InterfaceIndex -DestinationPrefix "$w2/32" -Confirm:$false -ErrorAction SilentlyContinue }
 
-  # Netwaye nenpot ansyen IP (tankou APIPA 169.254.x.x oswa .249)
-  Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-    Where-Object { $_.IPAddress -ne $PcIp -and $_.IPAddress -ne $BioStarIp } |
-    ForEach-Object { Remove-NetIPAddress -InterfaceIndex $i -IPAddress $_.IPAddress -Confirm:$false -ErrorAction SilentlyContinue }
-
-  # Koup eneji + DadTransmits=0 + MediaSense=0 ANVAN mete IP pou IP a monte an 0ms
+  # Koupe eneji + DHCP Disabled + DadTransmits=0 + MediaSense=1 ANVAN mete IP pou IP a monte an 0ms
   Disable-PowerSaving $target
 
-  # Konfigire IP fiks ak netsh
-  netsh interface ipv4 set address name="$($target.Name)" static $PcIp 255.255.255.0 none | Out-Null
-  netsh interface ipv4 add address name="$($target.Name)" $BioStarIp 255.255.255.0 | Out-Null
+  # Netwaye tout ansyen IP (APIPA 169.254.x.x, DHCP, Tentative, elatriye) ak tout gateway sou kat W2 a
+  Get-NetRoute -InterfaceIndex $i -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false -ErrorAction SilentlyContinue
+  Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+    ForEach-Object { Remove-NetIPAddress -InterfaceIndex $i -IPAddress $_.IPAddress -Confirm:$false -ErrorAction SilentlyContinue }
 
-  # Fallback New-NetIPAddress si netsh pat pran
-  if (-not (Get-NetIPAddress -InterfaceIndex $i -IPAddress $PcIp -ErrorAction SilentlyContinue)) {
-    New-NetIPAddress -InterfaceIndex $i -IPAddress $PcIp -PrefixLength $Prefix -ErrorAction SilentlyContinue | Out-Null
+  # Konfigire IP fiks pa InterfaceIndex (evite ere aksan nan non kat Windows franse)
+  New-NetIPAddress -InterfaceIndex $i -IPAddress $PcIp -PrefixLength $Prefix -SkipAsSource $false -ErrorAction SilentlyContinue | Out-Null
+  if (-not (Get-NetIPAddress -InterfaceIndex $i -IPAddress $PcIp -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
+    netsh interface ipv4 set address name=$i static $PcIp 255.255.255.0 none | Out-Null
+  }
+  if (-not (Get-NetIPAddress -InterfaceIndex $i -IPAddress $BioStarIp -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
+    New-NetIPAddress -InterfaceIndex $i -IPAddress $BioStarIp -PrefixLength $Prefix -SkipAsSource $true -ErrorAction SilentlyContinue | Out-Null
   }
 
   # Asire pa gen wout default (gateway) ni DNS sou kab W2 a pou entenet la rete sou Wi-Fi
@@ -224,15 +239,18 @@ function Set-W2Network([string]$w2) {
   Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses -ErrorAction SilentlyContinue
   Set-DnsClient -InterfaceIndex $i -RegisterThisConnectionsAddress $false -ErrorAction SilentlyContinue
 
-  # Wout direk pou W2 a
-  if (-not (Get-NetRoute -InterfaceIndex $i -DestinationPrefix "$w2/32" -ErrorAction SilentlyContinue)) {
-    New-NetRoute -InterfaceIndex $i -DestinationPrefix "$w2/32" -NextHop '0.0.0.0' -RouteMetric 1 -ErrorAction SilentlyContinue | Out-Null
-  }
+  # Wout direk /32 pou W2 a (bat Wi-Fi menm si Wi-Fi a nan 192.168.1.x tou!)
+  Get-NetRoute -InterfaceIndex $i -DestinationPrefix "$w2/32" -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false -ErrorAction SilentlyContinue
+  New-NetRoute -InterfaceIndex $i -DestinationPrefix "$w2/32" -NextHop '0.0.0.0' -RouteMetric 1 -ErrorAction SilentlyContinue | Out-Null
+
+  # Netwaye ansyen kach ARP pou W2 a
+  Remove-NetNeighbor -InterfaceIndex $i -IPAddress $w2 -Confirm:$false -ErrorAction SilentlyContinue
+  arp -d $w2 2>$null | Out-Null
 
   $p = Get-NetConnectionProfile -InterfaceIndex $i -ErrorAction SilentlyContinue
   if ($p -and $p.NetworkCategory -ne 'Private') { Set-NetConnectionProfile -InterfaceIndex $i -NetworkCategory Private -ErrorAction SilentlyContinue }
 
-  Log "Kat '$($target.Name)' ($($target.InterfaceDescription)): $PcIp/$Prefix fiks pemanan (0ms DAD, san sleep USB/PCIe)."
+  Log "Kat '$($target.Name)' [idx=$i] ($($target.InterfaceDescription)): $PcIp/$Prefix fiks pemanan + wout $w2/32 (0ms DAD, san sleep USB/PCIe)."
   return $true
 }
 
@@ -286,7 +304,7 @@ if ($Enstale) {
     $_.Status -ne 'Disabled' -and $_.Virtual -ne $true -and
     $_.InterfaceDescription -notmatch $SkipNicRegex
   } | ForEach-Object { Disable-PowerSaving $_ }
-  Set-W2Network $w2 | Out-Null
+  Set-W2Network $w2 -Force:$ForceReset | Out-Null
 
   # Femen nenpot ansyen enstans -Siveye pou nouvo vesyon an demare pwop
   Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
@@ -368,16 +386,22 @@ if ($Siveye) {
         }
         if ($targetNi) {
           $hasPcIp = $false
+          $hasApipa = $false
           foreach ($u in $targetNi.GetIPProperties().UnicastAddresses) {
-            if ($u.Address.ToString() -eq $PcIp) { $hasPcIp = $true; break }
+            $addrStr = $u.Address.ToString()
+            if ($addrStr -eq $PcIp) { $hasPcIp = $true }
+            elseif ($addrStr -like '169.254.*') { $hasApipa = $true }
           }
-          if (-not $hasPcIp) {
+          if (-not $hasPcIp -or $hasApipa) {
             if (Set-W2Network $w2) { Log "Rezo W2 ($($targetNi.Name)) aplike an vites limye!" }
             $lastAdapterId = $targetNi.Id
           } elseif ($targetNi.Id -ne $lastAdapterId) {
             $na = Get-NetAdapter -InterfaceDescription $targetNi.Description -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($na) { Disable-PowerSaving $na }
             $lastAdapterId = $targetNi.Id
+          } elseif (($tick % 30) -eq 0) {
+            # Verifikasyon leje chak ~4.5s pou asire wout /32 W2 a pa janm disparet
+            Set-W2Network $w2 | Out-Null
           }
         }
       } else {

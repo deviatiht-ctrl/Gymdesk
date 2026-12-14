@@ -112,7 +112,7 @@ class _BiometricSettingsPageState extends ConsumerState<BiometricSettingsPage> {
           _relayUrlController.text = cfg['relay_url'] as String? ?? 'http://192.168.1.50/relay/0?turn=on';
           _terminalIpController.text = (savedIp != null && savedIp.isNotEmpty)
               ? savedIp
-              : ((defaultIp != null && defaultIp.isNotEmpty) ? defaultIp : '192.168.1.200');
+              : ((defaultIp != null && defaultIp.isNotEmpty) ? defaultIp : '192.168.1.41');
           _pulseDurationSeconds = (cfg['pulse_duration_seconds'] as num?)?.toDouble() ?? 3.0;
           final modes = TerminalAccessConfig.fromJson(cfg);
           _terminalEnforces = modes.terminalEnforces;
