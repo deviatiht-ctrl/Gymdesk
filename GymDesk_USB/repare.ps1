@@ -188,7 +188,7 @@ if ($oldTermIp -and $oldTermIp -ne $w2Ip -and $oldTermIp -match '^\d{1,3}(\.\d{1
     if ($customOk) {
         $w2Ip = $oldTermIp
         $w2Port = $oldTermPort
-        Write-Host "      -> IP teminal aktif detekte nan terminal.json ($w2Ip:$w2Port) -- konseve!" -ForegroundColor Green
+        Write-Host "      -> IP teminal aktif detekte nan terminal.json (${w2Ip}:${w2Port}) -- konseve!" -ForegroundColor Green
     } else {
         Write-Host "      -> [ATANSYON] terminal.json te gen move IP ki pa reponn ($oldTermIp) -- remete l fiks sou $w2Ip!" -ForegroundColor Yellow
     }
@@ -298,7 +298,7 @@ $mediaVal = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcp
 Write-Host "      -> Tach SYSTEM  : $(if ($taskObj) { $taskObj.State } else { 'Pa jwenn' }) | DisableDHCPMediaSense=$mediaVal" -ForegroundColor Cyan
 
 # 7. Tcheke + Rekipere teminal BioEntry W2 (Ping + TCP 51211 + Restart NIC + UDP Search)
-Write-Host "[6/7] Tcheke ak rekipere teminal BioEntry W2 ($w2Ip:51211)..." -ForegroundColor Yellow
+Write-Host "[6/7] Tcheke ak rekipere teminal BioEntry W2 (${w2Ip}:${w2Port})..." -ForegroundColor Yellow
 
 function Test-FastPing([string]$ipAddr) {
     try {
@@ -324,15 +324,15 @@ function Test-W2Tcp([string]$ipAddr, [int]$port = 51211) {
     finally { if ($tcp) { try { $tcp.Close() } catch {} } }
 }
 
-function Test-W2Reachable([string]$ipAddr) {
+function Test-W2Reachable([string]$ipAddr, [int]$port = 51211) {
     if (Test-FastPing $ipAddr) { return $true }
-    if (Test-W2Tcp $ipAddr 51211) { return $true }
+    if (Test-W2Tcp $ipAddr $port) { return $true }
     return $false
 }
 
 $w2Online = $false
 for ($attempt = 1; $attempt -le 5; $attempt++) {
-    if (Test-W2Reachable $w2Ip) { $w2Online = $true; break }
+    if (Test-W2Reachable $w2Ip $w2Port) { $w2Online = $true; break }
     Start-Sleep -Milliseconds 250
 }
 
@@ -348,7 +348,7 @@ if (-not $w2Online -and $activeW2Adapter) {
     }
     Start-Sleep -Milliseconds 700
     for ($attempt = 1; $attempt -le 6; $attempt++) {
-        if (Test-W2Reachable $w2Ip) { $w2Online = $true; break }
+        if (Test-W2Reachable $w2Ip $w2Port) { $w2Online = $true; break }
         Start-Sleep -Milliseconds 300
     }
 }
@@ -389,20 +389,20 @@ if (-not $w2Online -and (Test-Path $toolExe) -and (Test-Path "$dllDir\BS_SDK_V2.
 
     arp -d $w2Ip 2>$null | Out-Null
     for ($attempt = 1; $attempt -le 6; $attempt++) {
-        if (Test-W2Reachable $w2Ip) { $w2Online = $true; break }
+        if (Test-W2Reachable $w2Ip $w2Port) { $w2Online = $true; break }
         Start-Sleep -Milliseconds 300
     }
 }
 
 if ($w2Online) {
-    Write-Host "      -> W2 AN LIY ($w2Ip:51211 [ONLINE])!" -ForegroundColor Green
+    Write-Host "      -> W2 AN LIY (${w2Ip}:${w2Port} [ONLINE])!" -ForegroundColor Green
     if ((Test-Path $toolExe) -and (Test-Path "$dllDir\BS_SDK_V2.dll")) {
         Push-Location $dllDir
-        & $toolExe $dllDir fpfix $w2Ip 51211 | Out-Null
+        & $toolExe $dllDir fpfix $w2Ip $w2Port | Out-Null
         Pop-Location
     }
 } else {
-    Write-Host "      -> [ATANSYON] W2 poko reponn $w2Ip:51211." -ForegroundColor Red
+    Write-Host "      -> [ATANSYON] W2 poko reponn ${w2Ip}:${w2Port}." -ForegroundColor Red
     if ($activeW2Adapter -and $activeW2Adapter.Status -ne 'Up') {
         Write-Host "         KAZ POSIB: Kat '$($activeW2Adapter.Name)' montre Eta=$($activeW2Adapter.Status) (pa gen siyal elektrik sou kab RJ45/kouran W2)." -ForegroundColor Yellow
     } else {
