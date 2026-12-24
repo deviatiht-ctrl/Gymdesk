@@ -158,6 +158,14 @@ class WhatsAppNotificationService {
 
   /// Verifye si gym nan gen dwa voye mesaj WhatsApp (Abònman valab, pa sispann, pa ekspire)
   Future<WhatsAppAccessCheckResult> checkGymAccess({String? gymId}) async {
+    if (!WhatsAppClient.isSystemEnabled) {
+      return const WhatsAppAccessCheckResult(
+        hasAccess: false,
+        status: 'disabled',
+        daysRemaining: 0,
+        message: 'Sistèm WhatsApp la dezaktive nan paramèt SecurGYM. Aktive li anvan pou voye mesaj.',
+      );
+    }
     final runtime = _ref.read(appRuntimeProvider);
     final isSuper = runtime.session?.isPlatformAdmin == true;
     if (isSuper) {

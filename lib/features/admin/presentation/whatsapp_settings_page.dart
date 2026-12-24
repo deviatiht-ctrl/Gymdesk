@@ -28,7 +28,8 @@ class WhatsAppSettingsPage extends ConsumerStatefulWidget {
 
 class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
   final _formKey = GlobalKey<FormState>();
-  final _gatewayUrlController = TextEditingController(text: WhatsAppClient.defaultCloudGatewayUrl);
+  final _gatewayUrlController = TextEditingController(text: WhatsAppClient.runtimeGatewayUrl);
+  final _cvisualApiKeyController = TextEditingController(text: WhatsAppClient.runtimeApiKey);
   final _validNumberController = TextEditingController(text: '50932986751');
   final _backupNumberController = TextEditingController();
   final _countryCodeController = TextEditingController(text: '509');
@@ -40,6 +41,7 @@ class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
 
   int _selectedTabIndex = 0; // 0: Konfigirasyon & Nimewo, 1: Aksè Gym yo, 2: Contrôle des messages, 3: API & Entegrasyon
 
+  bool _whatsappSystemEnabled = WhatsAppClient.isSystemEnabled;
   bool _autoSendWelcome = true;
   bool _autoSendReceipts = true;
   bool _autoSendReminders = true;
@@ -83,6 +85,7 @@ class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
     _pollTimer?.cancel();
     _controlAutoTimer?.cancel();
     _gatewayUrlController.dispose();
+    _cvisualApiKeyController.dispose();
     _validNumberController.dispose();
     _backupNumberController.dispose();
     _countryCodeController.dispose();
@@ -122,7 +125,9 @@ class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
         final welcome = cfg['auto_send_welcome'] as bool?;
 
         if (gateway != null && gateway.isNotEmpty) {
-          _gatewayUrlController.text = WhatsAppClient.normalizeGatewayUrl(gateway);
+          final normalized = WhatsAppClient.normalizeGatewayUrl(gateway);
+          _gatewayUrlController.text = normalized;
+          WhatsAppClient.configureRuntime(gatewayUrl: normalized);
         }
         if (valid != null && valid.isNotEmpty) {
           _validNumberController.text = valid;
@@ -291,6 +296,11 @@ class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
 
     final gateway = WhatsAppClient.normalizeGatewayUrl(_gatewayUrlController.text.trim());
     _gatewayUrlController.text = gateway;
+    WhatsAppClient.configureRuntime(
+      gatewayUrl: gateway,
+      enabled: _whatsappSystemEnabled,
+      apiKey: _cvisualApiKeyController.text.trim(),
+    );
     final validNumber = _validNumberController.text.trim();
     final backupNumber = _backupNumberController.text.trim();
     final cc = _countryCodeController.text.trim();
@@ -949,6 +959,10 @@ class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       children: [
+        // -1. AKTIVASYON SISTÈM WHATSAPP CVISUAL POU SECURGYM
+        _buildCvisualActivationCard(s, theme),
+        const SizedBox(height: 16),
+
         // 0. BANYÈ ESTATI ABÒNMAN GYM NAN
         _buildGymSubscriptionBanner(s, theme),
         const SizedBox(height: 16),
@@ -969,6 +983,106 @@ class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
         _buildTestMessageCard(s, theme),
         const SizedBox(height: 40),
       ],
+    );
+  }
+
+  /// Kat Aktivasyon Sistèm WhatsApp CVISUAL pou SecurGYM
+  Widget _buildCvisualActivationCard(AppStrings s, ThemeData theme) {
+    final isActive = _whatsappSystemEnabled;
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: isActive ? Colors.teal.shade400 : Colors.red.shade300,
+          width: 1.4,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  isActive ? LucideIcons.power : LucideIcons.powerOff,
+                  color: isActive ? Colors.teal : Colors.red,
+                  size: 22,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Aktivasyon Sistèm WhatsApp CVISUAL',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: (isActive ? Colors.teal : Colors.red).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    isActive ? 'AKTIF' : 'DEZAKTIVE',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: isActive ? Colors.teal.shade800 : Colors.red.shade800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Konekte SecurGYM ak sèvè ofisyèl CVISUAL WhatsApp Gateway la. Lè l aktive, tout mesaj otomatik (byenvini, resi, rapèl, kanpay) ap pase pa sèvè CVISUAL la.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Aktive Sistèm WhatsApp la pou SecurGYM',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                isActive
+                    ? 'Sistèm lan aktive e prè pou kominike ak sèvè CVISUAL la.'
+                    : 'Sistèm lan kanpe. Okenn mesaj WhatsApp pap voye depi SecurGYM.',
+              ),
+              value: _whatsappSystemEnabled,
+              activeColor: Colors.teal,
+              onChanged: (val) {
+                setState(() => _whatsappSystemEnabled = val);
+                WhatsAppClient.configureRuntime(enabled: val);
+              },
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _cvisualApiKeyController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Kle API CVISUAL (Opsyonèl)',
+                hintText: 'cv_live_...',
+                helperText: 'Kole kle API ou jenere sou sit ofisyèl CVISUAL la (si w itilize kle API dedye)',
+                prefixIcon: Icon(LucideIcons.keyRound, color: Colors.teal),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: Colors.teal),
+                onPressed: _saving ? null : _saveConfig,
+                icon: const Icon(LucideIcons.plugZap, size: 16),
+                label: const Text('Aktive & Konekte ak CVISUAL'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

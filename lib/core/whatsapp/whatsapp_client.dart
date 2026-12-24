@@ -518,7 +518,23 @@ class WhatsAppAccountInfo {
 class WhatsAppClient {
   static const String defaultCloudGatewayUrl = 'https://cvisual-whatsapp-gateway-e79p.onrender.com';
 
-  WhatsAppClient({this.baseUrl = defaultCloudGatewayUrl});
+  static String runtimeGatewayUrl = defaultCloudGatewayUrl;
+  static bool isSystemEnabled = true;
+  static String runtimeApiKey = '';
+
+  static void configureRuntime({String? gatewayUrl, bool? enabled, String? apiKey}) {
+    if (gatewayUrl != null && gatewayUrl.trim().isNotEmpty) {
+      runtimeGatewayUrl = normalizeGatewayUrl(gatewayUrl);
+    }
+    if (enabled != null) {
+      isSystemEnabled = enabled;
+    }
+    if (apiKey != null) {
+      runtimeApiKey = apiKey.trim();
+    }
+  }
+
+  WhatsAppClient({String? baseUrl}) : baseUrl = baseUrl ?? runtimeGatewayUrl;
 
   final String baseUrl;
 
