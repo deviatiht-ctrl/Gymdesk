@@ -890,64 +890,15 @@ class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
                       _loadGymsAccessList();
                     },
                   ),
-                  ChoiceChip(
-                    avatar: const Icon(LucideIcons.bot, size: 15, color: Color(0xFF0F766E)),
-                    label: Text(s.text('whatsapp_tab_message_control')),
-                    selected: _selectedTabIndex == 2,
-                    onSelected: (val) {
-                      setState(() => _selectedTabIndex = 2);
-                      _loadControlOverview();
-                      _startControlAutoLoop();
-                      if (_controlAutoVerifyEnabled) {
-                        _runControlDispatchBatch(
-                          includeMissed: true,
-                          includeRenewals: true,
-                          retryFailed: false,
-                          silent: true,
-                        );
-                      }
-                    },
-                  ),
-                  ChoiceChip(
-                    avatar: const Icon(LucideIcons.key, size: 15, color: Colors.indigo),
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(s.text('whatsapp_tab_api_integration')),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.indigo.withOpacity(0.18),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'PRO & EXTERNE',
-                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Colors.indigo),
-                          ),
-                        ),
-                      ],
-                    ),
-                    selected: _selectedTabIndex == 3,
-                    onSelected: (val) {
-                      _controlAutoTimer?.cancel();
-                      setState(() => _selectedTabIndex = 3);
-                      _loadApiIntegrationData();
-                    },
-                  ),
                 ],
               ),
             ),
           ],
 
           Expanded(
-            child: _selectedTabIndex == 3 && isSuperAdmin
-                ? _buildSuperAdminApiIntegrationView(s, theme)
-                : _selectedTabIndex == 2 && isSuperAdmin
-                    ? _buildControlOverviewView(s, theme)
-                    : _selectedTabIndex == 1 && isSuperAdmin
-                        ? _buildSuperAdminGymsView(s, theme)
-                        : _buildSettingsView(s, theme),
+            child: _selectedTabIndex == 1 && isSuperAdmin
+                ? _buildSuperAdminGymsView(s, theme)
+                : _buildSettingsView(s, theme),
           ),
         ],
       ),
@@ -967,15 +918,7 @@ class _WhatsAppSettingsPageState extends ConsumerState<WhatsAppSettingsPage> {
         _buildGymSubscriptionBanner(s, theme),
         const SizedBox(height: 16),
 
-        // Nòt Pwoteksyon Anti-Spam
-        _buildAntiSpamProtectionCard(s, theme),
-        const SizedBox(height: 20),
-
-        // 1. KAT ESTATI AK ESKANE KÒD QR
-        _buildClusterAccountsCard(s, theme),
-        const SizedBox(height: 24),
-
-        // 2. KAT KONFIGIRASYON (NIMEWO PRENSIPAL, NIMEWO SEKOU, KÒD PEYI)
+        // 1. KAT KONFIGIRASYON (NIMEWO PRENSIPAL, NIMEWO SEKOU, KÒD PEYI, NOTIFIKASYON)
         _buildConfigurationCard(s, theme),
         const SizedBox(height: 24),
 

@@ -575,10 +575,51 @@ class WhatsAppClient {
     return digits;
   }
 
-  /// Verifye estati sèvis WhatsApp la (Render Cloud HTTP premye, ak fallback Cloud Bridge Supabase)
+  /// Verifye estati sèvis WhatsApp la (CVISUAL API v1 lè gen kle API, sinon /api/status)
   Future<WhatsAppState> checkStatus({String? validNumberFallback}) async {
     final targetBase = effectiveBaseUrl;
-    // 1. Kominike dirèkteman ak sèvè Cloud 24h/24 la (oswa sèvis konfigire a)
+    if (runtimeApiKey.isNotEmpty) {
+      try {
+        final uri = Uri.parse('$targetBase/api/v1/status');
+        final response = await http.get(
+          uri,
+          headers: {'Authorization': 'Bearer $runtimeApiKey'},
+        ).timeout(const Duration(seconds: 8));
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          final readyCount = (data['ready_accounts'] as num?)?.toInt() ?? 0;
+          final accounts = (data['accounts'] as List?) ?? const [];
+          final firstReady = accounts.cast<Map?>().firstWhere(
+            (a) => a?['status']?.toString().toUpperCase() == 'READY',
+            orElse: () => null,
+          );
+          return WhatsAppState(
+            status: readyCount > 0 ? WhatsAppStatus.ready : WhatsAppStatus.disconnected,
+            connectedPhone: firstReady?['phone']?.toString(),
+            pushName: data['tenant']?['name']?.toString() ?? 'CVISUAL API',
+            validNumber: (validNumberFallback ?? '').trim(),
+            lastChecked: DateTime.now(),
+            isCloudBridge: true,
+          );
+        } else if (response.statusCode == 401 || response.statusCode == 403) {
+          return WhatsAppState(
+            status: WhatsAppStatus.error,
+            lastError: 'Kle API CVISUAL la pa valid oswa li bloke (HTTP ${response.statusCode}).',
+            lastChecked: DateTime.now(),
+            isCloudBridge: true,
+          );
+        }
+      } catch (e) {
+        return WhatsAppState(
+          status: WhatsAppStatus.offline,
+          lastError: 'Pa ka kontakte sit CVISUAL la: $e',
+          lastChecked: DateTime.now(),
+          isCloudBridge: true,
+        );
+      }
+    }
+
+    // Fallback: Kominike dirèkteman ak /api/status si pa gen kle API v1
     try {
       final uri = Uri.parse('$targetBase/api/status');
       final response = await http.get(uri).timeout(const Duration(seconds: 6));
@@ -736,7 +777,7 @@ class WhatsAppClient {
     }
   }
 
-  /// Voye yon mesaj WhatsApp (Fast Lane dirèk imedya vs Slow Lane pwoteksyon Anti-Ban)
+  /// Voye yon mesaj WhatsApp (via CVISUAL API v1 lè gen kle API, sinon Fast/Slow Lane)
   Future<WhatsAppSendResult> sendMessage({
     required String to,
     required String message,
@@ -747,6 +788,46 @@ class WhatsAppClient {
   }) async {
     final cleanPhone = normalizePhone(to);
     final normKind = kind.trim().toLowerCase();
+
+    // 0. Mòd Kliyan Ofisyèl CVISUAL (API Key cv_live_...)
+    if (runtimeApiKey.isNotEmpty) {
+      try {
+        final uri = Uri.parse('$effectiveBaseUrl/api/v1/messages/send');
+        final response = await http.post(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $runtimeApiKey',
+          },
+          body: jsonEncode({
+            'to': cleanPhone.isNotEmpty ? cleanPhone : to.trim(),
+            'message': message.trim(),
+            'kind': normKind,
+            'mode': isFastLaneKind(normKind) ? 'sync' : 'async',
+            if (pdfBase64 != null && pdfBase64.isNotEmpty) 'pdf_base64': pdfBase64,
+            if (pdfFileName != null && pdfFileName.isNotEmpty) 'pdf_file_name': pdfFileName,
+          }),
+        ).timeout(const Duration(seconds: 25));
+
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        if ((response.statusCode == 200 || response.statusCode == 202) && data['ok'] == true) {
+          return WhatsAppSendResult(
+            success: true,
+            messageId: data['message_id']?.toString() ?? data['messageId']?.toString(),
+            to: data['to']?.toString() ?? cleanPhone,
+          );
+        }
+        return WhatsAppSendResult(
+          success: false,
+          error: data['error']?.toString() ?? 'Erè CVISUAL API (HTTP ${response.statusCode})',
+        );
+      } catch (e) {
+        return WhatsAppSendResult(
+          success: false,
+          error: 'Pa ka voye mesaj sou CVISUAL API: $e',
+        );
+      }
+    }
 
     // 1. Fast Lane (Resi, Byenvini, OTP, Tès, Dirèk): voye imedyatman sou Render Cloud HTTP
     if (isFastLaneKind(normKind)) {
